@@ -897,6 +897,9 @@ addEventListeners(document, 'keydown mousedown', function(e) {
 	}
 })
 document.addEventListener('wheel', (e) => {
+	if (e.ctrlKey) {
+		e.preventDefault();
+	}
 	if (getFocusedTextInput()) return;
 	let used = false;
 	Keybinds.actions.forEach(function(action) {
@@ -915,7 +918,7 @@ document.addEventListener('wheel', (e) => {
 		e.stopPropagation()
 	}
 
-}, true)
+}, {capture: true, passive: false})
 
 $(document).keyup(function(e) {
 	if (Pressing.alt && ActionControl.open) {

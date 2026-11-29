@@ -311,13 +311,51 @@ export const Timeline = {
 	setup() {
 		let timeline_body = Panels.timeline.node.querySelector('#timeline_body');
 		timeline_body.addEventListener('mousedown', e => {
-			if (e.which === 2 || (Keybinds.extra.preview_drag.keybind.isTriggered(e) && e.which !== 1)) {
+			if (e.which === 2 && (e.ctrlKey || e.metaKey)) {
+				let start_pos = [e.clientX, e.clientY];
+				let timeline = e.currentTarget;
+				let body_rect = timeline.getBoundingClientRect();
+				let view_x = e.clientX - body_rect.left - Timeline.vue._data.head_width;
+				let start_size = Timeline.vue._data.size;
+				let pivot_time = Math.max(0, (view_x + timeline.scrollLeft) / start_size);
+				let view_y = e.clientY - body_rect.top;
+				let start_graph_size = Timeline.vue.graph_size;
+				let pivot_value = (Timeline.vue.graph_offset - view_y) / start_graph_size;
+				let zoom_sensitivity = 1.008;
+
+				function move(e2) {
+					let dx = e2.clientX - start_pos[0];
+					let dy = e2.clientY - start_pos[1];
+
+					let updated_size = limitNumber(start_size * Math.pow(zoom_sensitivity, dx), 10, 1000);
+					Timeline.vue._data.size = updated_size;
+					timeline.scrollLeft = Math.max(0, pivot_time * updated_size - view_x);
+
+					if (Timeline.vue.graph_editor_open) {
+						let updated_graph_size = Math.clamp(start_graph_size * Math.pow(zoom_sensitivity, -dy), 0.01, 10000);
+						Timeline.vue.graph_auto_fit = false;
+						Timeline.vue.graph_size = updated_graph_size;
+						Timeline.vue.graph_offset = view_y + pivot_value * updated_graph_size;
+					}
+					Timeline.updateSize();
+				}
+				function stop() {
+					document.removeEventListener('mousemove', move);
+					document.removeEventListener('mouseup', stop);
+				}
+				document.addEventListener('mousemove', move);
+				document.addEventListener('mouseup', stop);
+				e.preventDefault();
+			} else if (e.which === 2 || (Keybinds.extra.preview_drag.keybind.isTriggered(e) && e.which !== 1)) {
 				let pos = [e.clientX, e.clientY];
 				let timeline = e.currentTarget;
 				function move(e2) {
 					timeline.scrollLeft += pos[0] - e2.clientX;
 					if (!Timeline.vue.graph_editor_open) {
 						timeline.scrollTop += pos[1] - e2.clientY;
+					} else {
+						Timeline.vue.graph_auto_fit = false;
+						Timeline.vue.graph_offset += e2.clientY - pos[1];
 					}
 					pos = [e2.clientX, e2.clientY];
 				}
@@ -555,34 +593,52 @@ export const Timeline = {
 		})
 
 		let timeline_vue = Panels.timeline.node.querySelector('#timeline_vue');
-		addEventListeners(timeline_vue, 'mousewheel scroll', function(event) {
+		addEventListeners(timeline_vue, 'wheel', function(event) {
 			event.preventDefault()
 			let body = document.getElementById('timeline_body');
 			let is_zoom_gesture = event.ctrlKey && !Pressing.ctrl;
+			let is_vertical_graph_zoom = Timeline.vue.graph_editor_open && (
+				event.altKey ||
+				(event.shiftKey && (is_zoom_gesture || event.ctrlKey || event.metaKey))
+			);
 
 			body.scrollLeft += event.deltaX/2;
 
-			if (event.shiftKey) {
+			if (is_vertical_graph_zoom) {
+				let body_rect = body.getBoundingClientRect();
+				let view_y = event.clientY - body_rect.top;
+				let zoom = Math.pow(1.002, -event.deltaY);
+				Timeline.vue.zoomGraphVertical(zoom, view_y);
+
+			} else if (event.shiftKey) {
 				body.scrollLeft += event.deltaY/4
 
-			} else if (is_zoom_gesture || Keybinds.extra.uv_editor_scroll_zoom.keybind.isTriggered(event)) {
+			} else if (is_zoom_gesture || event.ctrlKey || Keybinds.extra.uv_editor_scroll_zoom.keybind.isTriggered(event)) {
 
 				let offset = $('#timeline_body_inner').offset()
 				let offsetX = event.clientX - offset.left - Timeline.vue._data.head_width;
 				
-				var zoom = 1 - event.deltaY / (is_zoom_gesture ? 160 : 600)
+				let zoom = Math.pow(is_zoom_gesture ? 1.006 : 1.002, -event.deltaY);
 				let original_size = Timeline.vue._data.size
 				let updated_size = limitNumber(Timeline.vue._data.size * zoom, 10, 1000)
 				Timeline.vue._data.size = updated_size;
 				
 				body.scrollLeft += (updated_size - original_size) * (offsetX / original_size)
 
+				if (Timeline.vue.graph_editor_open) {
+					let body_rect = body.getBoundingClientRect();
+					let view_y = event.clientY - body_rect.top;
+					Timeline.vue.zoomGraphVertical(zoom, view_y);
+				}
+
+			} else if (Timeline.vue.graph_editor_open && !event.target.closest('.channel_head')) {
+				Timeline.vue.graph_auto_fit = false;
+				Timeline.vue.graph_offset -= event.deltaY / 4;
 			} else {
 				body.scrollTop += event.deltaY/4;
 			}
 			Timeline.updateSize()
-			event.preventDefault();
-		});
+		}, {passive: false});
 
 		Blockbench.on('update_pressed_modifier_keys', (keys) => {
 			if (!Modes.animate) return;
@@ -775,6 +831,7 @@ export const Timeline = {
 		'timeline_setups',
 		'save_timeline_setup',
 		new MenuSeparator('graph_editor'),
+		'graph_editor_reset_view',
 		'graph_editor_other_graphs',
 		'graph_editor_include_other_graphs',
 		'graph_editor_zero_line',
@@ -863,6 +920,8 @@ Interface.definePanels(() => {
 				graph_editor_axis: 'x',
 				graph_offset: 200,
 				graph_size: 200,
+				graph_auto_fit: true,
+				graph_update_counter: 0,
 				show_other_graphs: true,
 				include_other_graphs: true,
 				show_zero_line: true,
@@ -888,39 +947,33 @@ Interface.definePanels(() => {
 				},
 				rulers() {
 					let lines = [];
-					let values = [0];
+					let box = this.$refs.timeline_body;
+					if (!box || !this.graph_size) return lines;
 
-					let interval_options = [1, 2, 4, 8, 10, 20, 25, 50, 100, 200, 250, 400, 500];
-					let estimate = 100 / Timeline.vue.graph_size;
-					if (estimate > 500) return values;
+					let interval_options = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 4, 8, 10, 20, 25, 50, 100, 200, 250, 400, 500, 1000, 2000, 5000];
+					let estimate = 100 / this.graph_size;
+					if (estimate > 5000) return lines;
 					let interval = Math.snapToValues(estimate, interval_options);
-					let box_height = Timeline.vue.$refs.timeline_body.clientHeight;
+					let box_height = box.clientHeight;
 
-					for (let i = 1; i < 20; i += 1) {
-						let value = i * interval;
-						let keep_going = false;
-						if (this.graph_offset - value * this.graph_size > 0) {
-							values.push(value);
-							keep_going = true;
-						}
-						if (this.graph_offset + value * this.graph_size < box_height) {
-							values.push(i * -interval);
-							keep_going = true;
-						}
-						if (!keep_going) break;
-					}
+					let max_val = this.graph_offset / this.graph_size;
+					let min_val = (this.graph_offset - box_height) / this.graph_size;
+					let start = Math.ceil(min_val / interval) * interval;
 
-					values.forEach(value => {
-						let height = this.graph_offset - this.graph_size * value;
+					let count = 0;
+					for (let value = start; value <= max_val && count < 100; value += interval, count++) {
+						let normalized = Math.abs(value) < 1e-9 ? 0 : value;
+						let height = this.graph_offset - this.graph_size * normalized;
 						lines.push({
 							position: height,
-							label: Math.round(value),
+							label: trimFloatNumber(normalized, 2),
 							path: `M0 ${height} L10000 ${height}`
 						});
-					})
+					}
 					return lines;
 				},
 				graphs() {
+					this.graph_update_counter;
 					let ba = this.graph_editor_animator;
 					if (!ba || !ba[this.graph_editor_channel] || !ba[this.graph_editor_channel].length) {
 						this.loop_graphs.empty();
@@ -978,12 +1031,14 @@ Interface.definePanels(() => {
 					
 					Timeline.time = original_time;
 
-					let padding = 16;
-					let min_size = 2.4;
-					let unit_size = Math.clamp(max-min, min_size, Timeline.graph_editor_limit);
-					this.graph_size = (clientHeight - 2*padding) / unit_size;
-					let blend = Math.clamp(1 - (max-min) / min_size, 0, 1)
-					this.graph_offset = clientHeight - padding + (this.graph_size * (min - unit_size/2 * blend ) );
+					if (this.graph_auto_fit) {
+						let padding = 16;
+						let min_size = 2.4;
+						let unit_size = Math.clamp(max-min, min_size, Timeline.graph_editor_limit);
+						this.graph_size = (clientHeight - 2*padding) / unit_size;
+						let blend = Math.clamp(1 - (max-min) / min_size, 0, 1)
+						this.graph_offset = clientHeight - padding + (this.graph_size * (min - unit_size/2 * blend ) );
+					}
 
 					let graphs = this.show_other_graphs ? ['', '', ''] : [''];
 					points.forEach((values, i) => {
@@ -1073,13 +1128,29 @@ Interface.definePanels(() => {
 					}
 
 					if (this.graph_editor_open) {
-						this.graph_size += 1e-5;
+						this.graph_update_counter++;
 					}
 				},
 				updateGraph() {
 					if (this.graph_editor_open) {
-						this.graph_size += 1e-7;
+						this.graph_update_counter++;
 					}
+				},
+				zoomGraphVertical(zoom_factor, view_y) {
+					let old_size = this.graph_size;
+					let new_size = Math.clamp(old_size * zoom_factor, 0.01, 10000);
+					if (view_y === undefined) {
+						let body = this.$refs.timeline_body;
+						view_y = body ? body.clientHeight / 2 : 100;
+					}
+					let pivot_value = (this.graph_offset - view_y) / old_size;
+					this.graph_auto_fit = false;
+					this.graph_size = new_size;
+					this.graph_offset = view_y + pivot_value * new_size;
+				},
+				fitGraphView() {
+					this.graph_auto_fit = true;
+					this.updateGraph();
 				},
 				toggleAnimator(animator) {
 					animator.expanded = !animator.expanded;
@@ -1691,6 +1762,15 @@ Interface.definePanels(() => {
 				size() {this.updateTimecodes()},
 				length() {this.updateTimecodes()},
 				scroll_left() {this.updateTimecodes()},
+				graph_editor_open(open) {
+					if (open) this.graph_auto_fit = true;
+				},
+				graph_editor_channel() {
+					this.graph_auto_fit = true;
+				},
+				graph_editor_animator(animator, previous) {
+					if (animator !== previous) this.graph_auto_fit = true;
+				},
 			},
 			template: `
 				<div id="timeline_vue" :class="{graph_editor: graph_editor_open}" :style="{'--timeline-height': timeline_height + 'px'}">
@@ -1932,6 +2012,16 @@ BARS.defineActions(function() {
 			) {
 				Timeline.vue.graph_editor_channel = Timeline.selected[0].channel;
 			}
+		}
+	})
+	new Action('graph_editor_reset_view', {
+		name: 'Frame Graph View',
+		icon: 'fit_screen',
+		category: 'animation',
+		condition: {modes: ['animate'], method: () => Timeline.vue.graph_editor_open},
+		keybind: new Keybind({key: 36}),
+		click() {
+			Timeline.vue.fitGraphView();
 		}
 	})
 	new Toggle('graph_editor_other_graphs', {
