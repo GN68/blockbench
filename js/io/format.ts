@@ -459,7 +459,7 @@ export class ModelFormat implements FormatOptions {
 	}
 	new(): boolean {
 		if (newProject(this)) {
-			if (Settings.get('new_project_dialog')) {
+			if (Settings.get('new_project_dialog') && this.id !== 'free') {
 				BarItems.project_window.click();
 			}
 			return true;
