@@ -600,13 +600,14 @@ import { TransformerModule } from "./transform_modules";
 
 			};
 
-			this.update = function ( rotation, eye2 ) {
+			this.update = function ( rotation, eye2, gimbalQuats ) {
 
 				THREE.TransformGizmo.prototype.update.apply( this, arguments );
 
 				var tempMatrix = new THREE.Matrix4();
 				var worldRotation = new THREE.Euler( 0, 0, 1 );
 				var tempQuaternion = new THREE.Quaternion();
+				var invQuaternion = new THREE.Quaternion();
 				var unitX = new THREE.Vector3( 1, 0, 0 );
 				var unitY = new THREE.Vector3( 0, 1, 0 );
 				var unitZ = new THREE.Vector3( 0, 0, 1 );
@@ -614,6 +615,42 @@ import { TransformerModule } from "./transform_modules";
 				var quaternionY = new THREE.Quaternion();
 				var quaternionZ = new THREE.Quaternion();
 				var eye = eye2.clone();
+
+				if ( gimbalQuats ) {
+					this.planes[ "YZ" ].quaternion.copy( gimbalQuats.X );
+					this.planes[ "XZ" ].quaternion.copy( gimbalQuats.Y );
+					this.planes[ "XY" ].quaternion.copy( gimbalQuats.Z );
+
+					let eyeX = eye2.clone().applyQuaternion( invQuaternion.copy( gimbalQuats.X ).invert() );
+					let eyeY = eye2.clone().applyQuaternion( invQuaternion.copy( gimbalQuats.Y ).invert() );
+					let eyeZ = eye2.clone().applyQuaternion( invQuaternion.copy( gimbalQuats.Z ).invert() );
+
+					this.traverse( function( child ) {
+
+						if ( child.name === "X" ) {
+
+							quaternionX.setFromAxisAngle( unitX, Math.atan2( - eyeX.y, eyeX.z ) );
+							child.quaternion.multiplyQuaternions( gimbalQuats.X, quaternionX );
+
+						}
+
+						if ( child.name === "Y" ) {
+
+							quaternionY.setFromAxisAngle( unitY, Math.atan2( eyeY.x, eyeY.z ) );
+							child.quaternion.multiplyQuaternions( gimbalQuats.Y, quaternionY );
+
+						}
+
+						if ( child.name === "Z" ) {
+
+							quaternionZ.setFromAxisAngle( unitZ, Math.atan2( eyeZ.y, eyeZ.x ) );
+							child.quaternion.multiplyQuaternions( gimbalQuats.Z, quaternionZ );
+
+						}
+
+					} );
+					return;
+				}
 
 				worldRotation.copy( this.planes[ "XY" ].rotation );
 				tempQuaternion.setFromEuler( worldRotation );
@@ -1133,10 +1170,34 @@ import { TransformerModule } from "./transform_modules";
 
 				if (!this.visible) return;
 
+				let gimbalQuats = null;
+				if (Toolbox.selected.transformerMode === 'rotate' && this.gimbal_target && BarItems.rotation_space.value === 'parent') {
+					let parentQuat = new THREE.Quaternion();
+					if (this.gimbal_target.parent) {
+						this.gimbal_target.parent.getWorldQuaternion(parentQuat);
+					}
+					let order = this.gimbal_target.rotation.order || 'ZYX';
+					let current = parentQuat.clone();
+					let stepQuat = new THREE.Quaternion();
+					let axes = {
+						X: new THREE.Vector3(1, 0, 0),
+						Y: new THREE.Vector3(0, 1, 0),
+						Z: new THREE.Vector3(0, 0, 1)
+					};
+					gimbalQuats = {};
+					for (let i = 0; i < 3; i++) {
+						let axis = order[i];
+						gimbalQuats[axis] = current.clone();
+						let angle = this.gimbal_target.rotation[axis.toLowerCase()] || 0;
+						stepQuat.setFromAxisAngle(axes[axis], angle);
+						current.multiply(stepQuat);
+					}
+				}
+
 				if (object) {
 					if (!this.dragging) worldRotation.setFromRotationMatrix( tempMatrix.extractRotation( object.matrixWorld ) );
 					if (Toolbox.selected.transformerMode === 'rotate') {
-						_gizmo[ _mode ].update( worldRotation, eye );
+						_gizmo[ _mode ].update( worldRotation, eye, gimbalQuats );
 						this.rotation.set(0, 0, 0);
 					} else if (Toolbox.selected.transformerMode === 'scale' || Toolbox.selected.transformerMode === 'stretch') {
 						_gizmo[ _mode ].update( worldRotation, eye );
@@ -1153,7 +1214,7 @@ import { TransformerModule } from "./transform_modules";
 				} else {
 					worldRotation.set(0, 0, 0);
 					this.rotation.set(0, 0, 0);
-					_gizmo[ _mode ].update( worldRotation, eye );
+					_gizmo[ _mode ].update( worldRotation, eye, gimbalQuats );
 				}
 				_gizmo[ _mode ].highlight( scope.axis );
 
@@ -1212,6 +1273,7 @@ import { TransformerModule } from "./transform_modules";
 			})
 			this.center = function() {
 				delete Transformer.rotation_ref;
+				delete Transformer.gimbal_target;
 				if (!scope.dragging) Transformer.rotation_selection.set(0, 0, 0);
 
 				let module = TransformerModule.active;
@@ -1342,6 +1404,12 @@ import { TransformerModule } from "./transform_modules";
 						scope.update();
 						eye.copy( camPosition ).sub( worldPosition ).normalize();
 						_gizmo[ _mode ].setActivePlane( scope.axis, eye );
+						_gizmo[ _mode ].activePlane.updateMatrixWorld();
+						if (Toolbox.selected.transformerMode === 'rotate' && scope.axis !== 'E' && scope.gimbal_target && BarItems.rotation_space.value === 'parent') {
+							scope._drag_plane_quat = _gizmo[ _mode ].activePlane.quaternion.clone();
+						} else {
+							scope._drag_plane_quat = null;
+						}
 						var planeIntersect = intersectObjects( pointer, [ _gizmo[ _mode ].activePlane ] );
 
 						scope.last_valid_position.copy(scope.position)
@@ -1397,7 +1465,11 @@ import { TransformerModule } from "./transform_modules";
 				} else {
 
 					point.sub( worldPosition );
-					point.removeEuler(worldRotation);
+					if (scope._drag_plane_quat) {
+						point.applyQuaternion(Reusable.quat1.copy(scope._drag_plane_quat).invert());
+					} else {
+						point.removeEuler(worldRotation);
+					}
 
 					if (scope.axis == 'E') {
 						let matrix = new THREE.Matrix4().copy(_gizmo[ _mode ].activePlane.matrix).invert();

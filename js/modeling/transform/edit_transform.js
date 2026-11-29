@@ -142,18 +142,21 @@ new TransformerModule('edit', {
 		}
 		Transformer.rotation_object = rotation_object;
 		
-		//Center
-		if (Toolbox.selected.id === 'rotate_tool' || Toolbox.selected.id === 'pivot_tool') {
-			if ((rotation_object instanceof Mesh && Toolbox.selected.id === 'rotate_tool' &&
+		let is_subelement_rotate = Toolbox.selected.id === 'rotate_tool' && (
+			(rotation_object instanceof Mesh &&
 				Project.mesh_selection[rotation_object.uuid] && (
 					Project.mesh_selection[rotation_object.uuid].vertices.length > 0 ||
 					Project.mesh_selection[rotation_object.uuid].edges.length > 0 ||
 					Project.mesh_selection[rotation_object.uuid].faces.length > 0
-				)) || 
-				(rotation_object instanceof SplineMesh && Toolbox.selected.id === 'rotate_tool' &&
-				Project.spline_selection[rotation_object.uuid] && 
+				)) ||
+			(rotation_object instanceof SplineMesh &&
+				Project.spline_selection[rotation_object.uuid] &&
 				Project.spline_selection[rotation_object.uuid].vertices.length > 0)
-			) {
+		);
+
+		//Center
+		if (Toolbox.selected.id === 'rotate_tool' || Toolbox.selected.id === 'pivot_tool') {
+			if (is_subelement_rotate) {
 				Transformer.position.copy(rotation_object.getWorldCenter())
 			} else if (rotation_object.mesh) {
 				rotation_object.mesh.getWorldPosition(Transformer.position);
@@ -168,6 +171,9 @@ new TransformerModule('edit', {
 
 		let space = getEditTransformSpace();
 		//Rotation
+		if (Toolbox.selected.id === 'rotate_tool' && BarItems.rotation_space.value === 'parent' && !is_subelement_rotate && rotation_object.mesh) {
+			Transformer.gimbal_target = rotation_object.mesh;
+		}
 		if (space >= 2 || Toolbox.selected.id == 'resize_tool' || Toolbox.selected.id == 'stretch_tool') {
 			Transformer.rotation_ref = (Group.first_selected && Format.bone_rig) ? Group.first_selected.mesh : (selected[0] && selected[0].mesh);
 			if (space === 3 && Mesh.selected[0]) {

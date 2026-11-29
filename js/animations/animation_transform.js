@@ -39,6 +39,9 @@ new TransformerModule('animation', {
 
 		} else if (Toolbox.selected.id == 'resize_tool' || (Toolbox.selected.id === 'rotate_tool' && BarItems.rotation_space.value !== 'global')) {
 			Transformer.rotation_ref = target_node.mesh;
+			if (Toolbox.selected.id === 'rotate_tool' && BarItems.rotation_space.value === 'parent' && target_node.mesh) {
+				Transformer.gimbal_target = target_node.mesh;
+			}
 
 		} else {
 			Transformer.rotation_ref = target_node.mesh.parent;
