@@ -721,7 +721,7 @@ BARS.defineActions(function() {
 		icon: 'create_new_folder',
 		category: 'edit',
 		condition: () => Modes.edit,
-		keybind: new Keybind({key: 'g', ctrl: true}),
+		keybind: new Keybind({key: 'g', ctrl: true, shift: true}),
 		click: function () {
 			Undo.initEdit({outliner: true, groups: [], selection: true});
 			let lowest_selected = Outliner.selected.concat(Group.multi_selected).filter(n => !n.parent?.selected);
@@ -777,7 +777,7 @@ BARS.defineActions(function() {
 		icon: 'drive_folder_upload',
 		category: 'edit',
 		condition: () => Modes.edit && (Outliner.selected.length || Group.first_selected) && !Outliner.selected.some(el => el.getTypeBehavior('parent_types')?.includes('group') == false) && !parentRejectsGroups(getGroupElementsTarget()),
-		keybind: new Keybind({key: 'g', ctrl: true, shift: true}),
+		keybind: new Keybind({key: 'g', ctrl: true}),
 		click: function () {
 			let add_group = getGroupElementsTarget();
 			// Also checked here because click() can be called directly, bypassing the condition
