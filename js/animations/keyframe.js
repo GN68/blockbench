@@ -1330,6 +1330,14 @@ Interface.definePanels(function() {
 			components: {VuePrismEditor},
 			data() { return {
 				keyframes: Timeline.selected,
+				live_tick: 0,
+				live_values: {
+					x: '0',
+					y: '0',
+					z: '0',
+				},
+				editing_axis: null,
+				pending_created_keyframes: null,
 				channel_colors: {
 					x: 'color_x',
 					y: 'color_y',
@@ -1337,6 +1345,166 @@ Interface.definePanels(function() {
 				}
 			}},
 			methods: {
+				syncLiveValues() {
+					this.live_tick++;
+					if (this.isEffectMode) return;
+					let animator = this.activeAnimator;
+					let ch = this.activeChannel;
+					if (!animator || !ch) return;
+
+					let kf = this.currentTimeKeyframe;
+					if (kf) {
+						for (let axis of ['x', 'y', 'z']) {
+							if (this.editing_axis !== axis) {
+								this.live_values[axis] = String(kf.data_points[0][axis + '_string'] ?? kf.data_points[0][axis] ?? 0);
+							}
+						}
+					} else {
+						let ref = animator.interpolate(ch, false);
+						let def = ch === 'scale' ? 1 : 0;
+						['x', 'y', 'z'].forEach((axis, i) => {
+							if (this.editing_axis !== axis) {
+								let val = ref ? trimFloatNumber(ref[i], 4) : def;
+								this.live_values[axis] = String(val);
+							}
+						});
+					}
+				},
+				ensureKeyframeAtTime() {
+					let existing = this.currentTimeKeyframe;
+					if (existing) {
+						if (!existing.selected) existing.select();
+						return { kf: existing, created: null };
+					}
+					let animator = this.activeAnimator;
+					let ch = this.activeChannel;
+					if (!animator || !ch) return { kf: null, created: null };
+					let { before, result, new_keyframe } = animator.getOrMakeKeyframe(ch);
+					result.select();
+					let created = before ? null : [result, ...(new_keyframe ? [new_keyframe] : [])];
+					this.live_tick++;
+					return { kf: result, created };
+				},
+				updateLiveInput(axis, value) {
+					this.live_values[axis] = value;
+					let { kf, created } = this.ensureKeyframeAtTime();
+					if (!kf) return;
+					if (created) {
+						this.pending_created_keyframes = created;
+					}
+					kf.set(axis, value, 0);
+					Animator.preview();
+					updateKeyframeSelection();
+				},
+				slideLiveValue(axis, e1) {
+					convertTouchEvent(e1);
+					let vue = this;
+					let last_event = e1;
+					let started = false;
+					let move_calls = 0;
+					let last_val = 0;
+					let total = 0;
+					let clientX = e1.clientX;
+					let target_kf = null;
+					let undo_keyframes = [];
+					let created_new = false;
+
+					function start() {
+						started = true;
+						if (!e1.touches && last_event == e1 && e1.target.requestPointerLock) e1.target.requestPointerLock();
+						let existing = vue.currentTimeKeyframe;
+						if (existing) {
+							if (!existing.selected) existing.select();
+							target_kf = existing;
+							undo_keyframes = [existing];
+							Undo.initEdit({keyframes: undo_keyframes});
+						} else if (vue.activeAnimator && vue.activeChannel) {
+							let { before, result, new_keyframe } = vue.activeAnimator.getOrMakeKeyframe(vue.activeChannel);
+							Undo.initEdit({keyframes: before ? [before] : []});
+							result.select();
+							target_kf = result;
+							created_new = !before;
+							undo_keyframes = [result, ...(new_keyframe ? [new_keyframe] : [])];
+							vue.live_tick++;
+						}
+					}
+
+					function move(e2) {
+						convertTouchEvent(e2);
+						if (!started && Math.abs(e2.clientX - e1.clientX) > 5) {
+							start();
+						}
+						if (started && target_kf) {
+							if (e1.touches) {
+								clientX = e2.clientX;
+							} else {
+								let limit = move_calls <= 2 ? 1 : 100;
+								clientX += Math.clamp(e2.movementX, -limit, limit);
+							}
+							let val = Math.round((clientX - e1.clientX) / 40);
+							let difference = (val - last_val);
+							if (difference) {
+								if (target_kf.channel == 'rotation') {
+									difference *= getRotationInterval(e2);
+								} else {
+									difference *= canvasGridSize(e2.shiftKey || Pressing.overrides.shift, e2.ctrlOrCmd || Pressing.overrides.ctrl);
+								}
+								target_kf.offset(axis, difference, 0);
+
+								last_val = val;
+								total += difference;
+
+								Animator.preview();
+								Blockbench.setStatusBarText(trimFloatNumber(total));
+							}
+							last_event = e2;
+							move_calls++;
+						}
+					}
+
+					function off() {
+						if (document.exitPointerLock) document.exitPointerLock();
+						removeEventListeners(document, 'mousemove touchmove', move);
+						removeEventListeners(document, 'mouseup touchend', off);
+						if (started) {
+							if (total) {
+								Undo.finishEdit('Slide keyframe', created_new ? {keyframes: undo_keyframes} : undefined);
+							} else {
+								Undo.cancelEdit(created_new);
+							}
+							vue.syncLiveValues();
+						}
+					}
+					addEventListeners(document, 'mouseup touchend', off);
+					addEventListeners(document, 'mousemove touchmove', move);
+				},
+				openLiveMolangContextMenu(axis, event) {
+					let vue = this;
+					new Menu([
+						{
+							name: 'menu.text_edit.expression_editor',
+							icon: 'code_blocks',
+							click() {
+								openMolangEditor({
+									autocomplete_context: MolangAutocomplete.KeyframeContext,
+									text: vue.live_values[axis]
+								}, result => {
+									let existing = vue.currentTimeKeyframe;
+									Undo.initEdit({keyframes: existing ? [existing] : []});
+									let { kf, created } = vue.ensureKeyframeAtTime();
+									if (!kf) {
+										Undo.cancelEdit();
+										return;
+									}
+									kf.set(axis, result, 0);
+									Undo.finishEdit('Change keyframe value', created ? {keyframes: created} : undefined);
+									Animator.preview();
+									updateKeyframeSelection();
+								})
+							}
+						}
+					]).open(event);
+				},
 				updateInput(axis, value, data_point) {
 					updateKeyframeValue(axis, value, data_point);
 				},
@@ -1346,10 +1514,17 @@ Interface.definePanels(function() {
 					Undo.finishEdit('Edit keyframe');
 				},
 				getKeyframeInfos() {
-					let channel_name = this.firstKeyframe?.animator.channels[this.channel]?.name;
-					let list =  [channel_name ?? ''];
-					if (this.keyframes.length > 1) list.push(this.keyframes.length);
-					return list.join(', ')
+					if (this.isEffectMode) {
+						let channel_name = this.firstKeyframe?.animator.channels[this.channel]?.name;
+						let list = [channel_name ?? ''];
+						if (this.keyframes.length > 1) list.push(this.keyframes.length);
+						return list.join(', ');
+					}
+					let animator = this.activeAnimator;
+					let ch = this.activeChannel;
+					if (!animator || !ch) return '';
+					let channel_name = animator.channels[ch]?.name ?? ch;
+					return `${animator.name} - ${channel_name}`;
 				},
 				addDataPoint() {
 					Undo.initEdit({keyframes: Timeline.selected})
@@ -1576,19 +1751,62 @@ Interface.definePanels(function() {
 						}
 					}
 					return keyframe;
+				},
+				isEffectMode() {
+					return Boolean(this.keyframes.length && this.firstKeyframe && !this.firstKeyframe.transform);
+				},
+				activeAnimator() {
+					this.live_tick;
+					if (this.isEffectMode || !Animation.selected) return null;
+					return Animation.selected.getBoneAnimator() || null;
+				},
+				activeChannel() {
+					this.live_tick;
+					if (this.isEffectMode) return this.channel;
+					let animator = this.activeAnimator;
+					if (!animator) return false;
+					let tool_ch = Toolbox.selected?.animation_channel;
+					if (tool_ch && animator.channels[tool_ch]?.transform) return tool_ch;
+					if (Timeline.vue?.graph_editor_open && animator.channels[Timeline.vue.graph_editor_channel]?.transform) {
+						return Timeline.vue.graph_editor_channel;
+					}
+					return ['rotation', 'position', 'scale'].find(ch => animator.channels[ch]?.transform) || false;
+				},
+				currentTimeKeyframe() {
+					this.live_tick;
+					if (this.isEffectMode) return this.firstKeyframe;
+					let animator = this.activeAnimator;
+					let ch = this.activeChannel;
+					if (!animator || !ch || !animator[ch]) return null;
+					let epsilon = Timeline.getStep() / 2 || 0.01;
+					return animator[ch].find(kf => Math.abs(kf.time - Timeline.time) <= epsilon) || null;
+				},
+				displayKeyframe() {
+					return this.isEffectMode ? this.firstKeyframe : this.currentTimeKeyframe;
+				},
+				useDetailedKeyframeView() {
+					if (this.isEffectMode) return true;
+					let kf = this.currentTimeKeyframe;
+					if (!kf) return false;
+					if (kf.data_points.length > 1) return true;
+					let dp = kf.data_points[0];
+					if (this.activeChannel == 'scale' && kf.uniform && dp && dp.x_string == dp.y_string && dp.y_string == dp.z_string) {
+						return true;
+					}
+					return false;
 				}
 			},
 			template: `
 				<div>
 					<div class="toolbar_wrapper keyframe"></div>
 
-					<template v-if="channel != false">
+					<template v-if="activeChannel != false">
 
 						<div id="keyframe_type_label">
 							<label>{{ tl('panel.keyframe.type', [getKeyframeInfos()]) }}</label>
 							<div
 								class="in_list_button"
-								v-if="firstKeyframe.animator.channels[channel] && firstKeyframe.data_points.length < firstKeyframe.animator.channels[channel].max_data_points && firstKeyframe.interpolation !== 'catmullrom'"
+								v-if="displayKeyframe && displayKeyframe.animator.channels[activeChannel] && displayKeyframe.data_points.length < displayKeyframe.animator.channels[activeChannel].max_data_points && displayKeyframe.interpolation !== 'catmullrom'"
 								v-on:click.stop="addDataPoint()"
 								title="${ tl('panel.keyframe.change_effect_file') }"
 							>
@@ -1596,19 +1814,19 @@ Interface.definePanels(function() {
 							</div>
 						</div>
 
-						<ul class="list" :style="{overflow: firstKeyframe.data_points.length > 1 ? 'auto' : 'visible'}">
+						<ul class="list" v-if="useDetailedKeyframeView && displayKeyframe" :style="{overflow: displayKeyframe.data_points.length > 1 ? 'auto' : 'visible'}">
 
-							<div v-for="(data_point, data_point_i) of firstKeyframe.data_points" class="keyframe_data_point">
+							<div v-for="(data_point, data_point_i) of displayKeyframe.data_points" class="keyframe_data_point">
 
-								<div class="keyframe_data_point_header" v-if="firstKeyframe.data_points.length > 1">
-									<label>{{ firstKeyframe.transform ? tl('panel.keyframe.' + (data_point_i ? 'post' : 'pre')) : (data_point_i + 1) }}</label>
+								<div class="keyframe_data_point_header" v-if="displayKeyframe.data_points.length > 1">
+									<label>{{ displayKeyframe.transform ? tl('panel.keyframe.' + (data_point_i ? 'post' : 'pre')) : (data_point_i + 1) }}</label>
 									<div class="flex_fill_line"></div>
 									<div class="in_list_button" v-on:click.stop="removeDataPoint(data_point_i)" title="${ tl('panel.keyframe.remove_data_point') }">
 										<i class="material-icons">clear</i>
 									</div>
 								</div>
 
-								<template v-if="channel == 'scale' && firstKeyframe.uniform && data_point.x_string == data_point.y_string && data_point.y_string == data_point.z_string">
+								<template v-if="activeChannel == 'scale' && displayKeyframe.uniform && data_point.x_string == data_point.y_string && data_point.y_string == data_point.z_string">
 									<div
 										class="bar flex"
 										id="keyframe_bar_uniform_scale"
@@ -1665,11 +1883,39 @@ Interface.definePanels(function() {
 											@input="updateInput(key, $event.target.value, data_point_i)"
 										/>
 										<input type="checkbox" v-if="key == 'locator'" :checked="data_point.bind_to_actor" title="${tl('timeline.bind_to_actor')}" @input="changeBindToActor($event, data_point_i)">
-										<div class="tool" v-if="key == 'effect'" :title="tl(channel == 'sound' ? 'timeline.select_sound_file' : 'timeline.select_particle_file')" @click="changeKeyframeFile(data_point, firstKeyframe)">
+										<div class="tool" v-if="key == 'effect'" :title="tl(activeChannel == 'sound' ? 'timeline.select_sound_file' : 'timeline.select_particle_file')" @click="changeKeyframeFile(data_point, displayKeyframe)">
 											<i class="material-icons">upload_file</i>
 										</div>
 									</div>
 								</template>
+							</div>
+						</ul>
+
+						<ul class="list" v-else-if="activeAnimator" style="overflow: visible">
+							<div class="keyframe_data_point">
+								<div
+									v-for="axis in ['x', 'y', 'z']"
+									:key="axis"
+									class="bar flex"
+									:id="'keyframe_bar_' + axis"
+								>
+									<label
+										:class="{[channel_colors[axis]]: true, slidable_input: true, axis: true}"
+										@mousedown="slideLiveValue(axis, $event)"
+										@touchstart="slideLiveValue(axis, $event)"
+									>{{ axis.toUpperCase() }}</label>
+									<vue-prism-editor
+										class="molang_input keyframe_input tab_target"
+										v-model="live_values[axis]"
+										@change="updateLiveInput(axis, $event)"
+										@focus="editing_axis = axis; focusAxis(axis)"
+										@contextmenu="openLiveMolangContextMenu(axis, $event)"
+										language="molang"
+										:autocomplete="autocomplete"
+										:ignoreTabKey="true"
+										:line-numbers="false"
+									/>
+								</div>
 							</div>
 						</ul>
 					</template>
@@ -1678,26 +1924,52 @@ Interface.definePanels(function() {
 		}
 	})
 
+	Blockbench.on('display_animation_frame', () => {
+		Interface.Panels.keyframe?.inside_vue?.syncLiveValues?.();
+	});
+	Blockbench.on('update_selection', () => {
+		if (Modes.animate) {
+			Interface.Panels.keyframe?.inside_vue?.syncLiveValues?.();
+		}
+	});
+	Blockbench.on('update_keyframe_selection', () => {
+		if (Modes.animate) {
+			Interface.Panels.keyframe?.inside_vue?.syncLiveValues?.();
+		}
+	});
+
 	let keyframe_edit_value;
 	function isTarget(target) {
 		return target?.classList?.contains('keyframe_input') || target?.parentElement?.parentElement?.classList?.contains('keyframe_input');
 	}
 	document.addEventListener('focus', event => {
 		if (isTarget(event.target)) {
-
+			let vue = Interface.Panels.keyframe?.inside_vue;
 			keyframe_edit_value = event.target.value || event.target.innerText;
-			Undo.initEdit({keyframes: Timeline.selected.slice()})
+			if (vue && !vue.isEffectMode) {
+				vue.pending_created_keyframes = null;
+				let kf = vue.currentTimeKeyframe;
+				Undo.initEdit({keyframes: kf ? [kf] : []});
+			} else {
+				Undo.initEdit({keyframes: Timeline.selected.slice()});
+			}
 		}
 	}, true)
 	document.addEventListener('focusout', event => {
 		if (isTarget(event.target)) {
-
+			let vue = Interface.Panels.keyframe?.inside_vue;
 			let val = event.target.value || event.target.innerText;
-			if (val != keyframe_edit_value) {
-				Undo.finishEdit('Edit keyframe');
-			} else {
-				Undo.cancelEdit();
+			let created = vue?.pending_created_keyframes;
+			if (vue) {
+				vue.editing_axis = null;
+				vue.pending_created_keyframes = null;
 			}
+			if (val != keyframe_edit_value) {
+				Undo.finishEdit('Edit keyframe', created ? {keyframes: created} : undefined);
+			} else {
+				Undo.cancelEdit(!!created);
+			}
+			vue?.syncLiveValues?.();
 		}
 	})
 })
