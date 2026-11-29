@@ -19,15 +19,15 @@ BARS.defineActions(() => {
 	})
 	new KeybindItem('preview_rotate', {
 		category: 'navigate',
-		keybind: new Keybind({key: 1})
+		keybind: new Keybind({key: 2})
 	})
 	new KeybindItem('preview_drag', {
 		category: 'navigate',
-		keybind: new Keybind({key: 3})
+		keybind: new Keybind({key: 2, shift: true})
 	})
 	new KeybindItem('preview_zoom', {
 		category: 'navigate',
-		keybind: new Keybind({key: 1, shift: true})
+		keybind: new Keybind({key: 2, ctrl: true})
 	})
 	new KeybindItem('preview_scroll_zoom', {
 		category: 'navigate',
@@ -66,7 +66,7 @@ BARS.defineActions(() => {
 		transform_toolbar: 'element_position',
 		alt_tool: 'resize_tool',
 		modes: ['edit', 'display', 'animate', 'pose'],
-		keybind: new Keybind({key: 'v'}),
+		keybind: new Keybind({key: '1'}),
 	})
 	new Tool('resize_tool', {
 		icon: 'open_with',
@@ -78,7 +78,7 @@ BARS.defineActions(() => {
 		transform_toolbar: 'element_size',
 		alt_tool: 'move_tool',
 		modes: ['edit', 'display', 'animate'],
-		keybind: new Keybind({key: 's'}),
+		keybind: new Keybind({key: '2'}),
 		onSelect() {
 			if (Modes.edit) {
 				if (Mesh.selected.length) {
@@ -103,7 +103,7 @@ BARS.defineActions(() => {
 		transform_toolbar: 'element_rotation',
 		alt_tool: 'pivot_tool',
 		modes: ['edit', 'display', 'animate', 'pose'],
-		keybind: new Keybind({key: 'r'}),
+		keybind: new Keybind({key: '3'}),
 	})
 	new Tool('pivot_tool', {
 		icon: 'gps_fixed',
@@ -114,7 +114,7 @@ BARS.defineActions(() => {
 		transform_toolbar: 'element_origin',
 		alt_tool: 'rotate_tool',
 		modes: ['edit', 'animate'],
-		keybind: new Keybind({key: 'p'}),
+		keybind: new Keybind({key: '4'}),
 	})
 	new Tool('vertex_snap_tool', {
 		icon: 'icon-vertexsnap',
