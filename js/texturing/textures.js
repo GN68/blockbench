@@ -2287,24 +2287,19 @@ export async function saveTextures(lazy = false) {
 		if (lazy && isApp && (!tex.path || !fs.existsSync(tex.path))) return false;
 		return true;
 	})
-	let will_open_pop_up = textures_to_save.filter(tex => {
+	let unsaved_without_path = textures_to_save.filter(tex => {
 		return !(isApp && tex.path && fs.existsSync(tex.path));
 	});
-	if (will_open_pop_up.length >= 2) {
-		function askNextStep(resolve) {
-			let texture_list = will_open_pop_up.map(tex => '- ' + tex.name).join('\n');
-			Blockbench.showMessageBox({
-				title: 'action.save_textures',
-				message: tl('message.save_all_textures.message') + '\n\n' + texture_list,
-				buttons: ['dialog.unsaved_work.save_all', 'message.save_all_textures.skip']
-			}, (button) => {
-				resolve(button == 0);
-			});
-		}
-		let should_save = await new Promise(askNextStep);
-		if (!should_save) {
-			will_open_pop_up.forEach(tex => textures_to_save.remove(tex));
-		}
+	if (unsaved_without_path.length) {
+		unsaved_without_path.forEach(tex => textures_to_save.remove(tex));
+		Blockbench.showToastNotification({
+			id: 'unsaved_textures',
+			text: unsaved_without_path.length === 1
+				? `1 texture isn't saved (${unsaved_without_path[0].name})`
+				: `${unsaved_without_path.length} textures aren't saved`,
+			icon: 'warning',
+			expire: 4000,
+		});
 	}
 	for (let tex of textures_to_save) {
 		tex.save();
