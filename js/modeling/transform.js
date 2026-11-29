@@ -1,6 +1,7 @@
 import { Canvas } from "../preview/canvas";
 import { autoFixMeshEdit } from "./mesh/auto_fix";
 import { getEditTransformSpace } from "./transform/edit_transform";
+import "./transform/modal_transform";
 
 //Actions
 export function getSelectionCenter(all = false) {
@@ -741,7 +742,7 @@ export function rotateOnAxis(modify, axis, slider) {
 				})
 			}
 
-		} else if (slider || (space == 2 && Format.rotation_limit)) {
+		} else if (slider || (space == 2 && Format.rotation_limit) || (typeof axis === 'number' && BarItems.rotation_space.value === 'parent' && Toolbox.selected.id === 'rotate_tool')) {
 			var obj_val = modify(obj.rotation[axis]);
 			obj_val = Math.trimDeg(obj_val)
 			if (Format.rotation_limit && obj instanceof Cube) {
