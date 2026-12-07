@@ -1748,6 +1748,25 @@ Interface.definePanels(function() {
 		Toolbars.outliner.remove('add_mesh');
 	})
 	Outliner.vue = Interface.Panels.outliner.inside_vue;
+
+	let cubes_list = document.getElementById('cubes_list');
+	if (cubes_list) {
+		let stripe_scheduled = false;
+		let updateOutlinerStripes = () => {
+			stripe_scheduled = false;
+			let rows = cubes_list.querySelectorAll('.outliner_object');
+			for (let i = 0; i < rows.length; i++) {
+				rows[i].classList.toggle('outliner_alt', i % 2 === 1);
+			}
+		};
+		new MutationObserver(() => {
+			if (!stripe_scheduled) {
+				stripe_scheduled = true;
+				requestAnimationFrame(updateOutlinerStripes);
+			}
+		}).observe(cubes_list, { childList: true, subtree: true });
+		updateOutlinerStripes();
+	}
 	
 	Blockbench.on('change_active_panel', ({last_panel, panel}) => {
 		if (last_panel == 'outliner') {

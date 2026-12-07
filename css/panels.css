@@ -62,7 +62,7 @@
 	.panel_tab_bar {
 		display: flex;
 		width: 100%;
-		height: 40px;
+		height: 24px;
 		flex-shrink: 0;
 		margin: 0;
 		padding: 0;
@@ -98,9 +98,8 @@
 		display: flex;
 		overflow: hidden;
 		margin-right: auto;
-		height: 100%;
-		height: calc(100% - 3px);
-		margin-top: 3px;
+		height: calc(100% - 2px);
+		margin-top: 2px;
 	}
 	body.is_mobile .panel_tab_list {
 		flex-grow: 1;
@@ -110,11 +109,11 @@
 		flex: 1 1 auto;
 		min-width: 58px;
 		overflow: hidden;
-		font-size: 1.1em;
+		font-size: 0.92em;
 		letter-spacing: -0.5px;
 		text-transform: uppercase;
 		color: var(--color-subtle_text);
-		padding: 0 10px;
+		padding: 0 8px;
 		border-top-left-radius: 5px;
 		border-top-right-radius: 5px;
 		cursor: pointer;
@@ -138,10 +137,10 @@
 		display: block;
 		position: absolute;
 		width: 3px;
-		height: 30px;
+		height: 18px;
 		border-radius: 2px;
 		background-color: var(--color-accent);
-		top: 4px;
+		top: 2px;
 		right: 0px;
 	}
 	/*h3.panel_handle {
@@ -201,7 +200,7 @@
 		flex-basis: 36px;
 	}*/
 	.panel_menu_button {
-		width: 25px;
+		width: 22px;
 		align-self: stretch;
 		float: none;
 		display: flex;
@@ -209,20 +208,28 @@
 		justify-content: center;
 		cursor: pointer;
 		color: var(--color-subtle_text);
-		padding-bottom: 2px;
-		margin-right: -10px;
+		padding-bottom: 0;
+		margin-right: -6px;
 	}
 	.panel_handle:not(.selected) .panel_menu_button {
 		display: none;
 	}
 	.panel_menu_button > i {
-		font-size: 20px;
+		font-size: 16px;
 		pointer-events: none;
 	}
 	.tool.panel_control {
-		flex: 0 0 24px;
+		flex: 0 0 22px;
+		height: 24px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
 		opacity: 0.7;
 		cursor: pointer;
+	}
+	.tool.panel_control > i {
+		font-size: 16px;
 	}
 	.tool.panel_control:hover {
 		opacity: 1;
@@ -544,48 +551,55 @@
 	#cubes_list {
 		padding-top: 1px;
 		overflow-y: scroll;
-		--indentation-offset: 16px;
+		--indentation-offset: 14px;
 		--color-scope: transparent;
 	}
 	#cubes_list > li:last-child {
 		margin-bottom: 180px;
 	}
 	.outliner_object > i {
-		flex: 0 0 20px;
+		flex: 0 0 16px;
 		text-align: center;
-		padding-top: 4px;
+		padding-top: 0;
+		font-size: 13px;
+		line-height: 16px;
 		overflow: hidden;
 	}
 	.outliner_object > i.fa_big {
-		font-size: unset;
+		font-size: 13px;
 	}
 	.outliner_object > i[class*=" icon-"]:not(.fa) {
 		padding-top: 0px;
+		font-size: 14px;
 	}
 	.outliner_object > i.icon_off {
 		color: var(--color-subtle_text);
 	}
 	.outliner_object > i.material-icons,
 	#outliner_drag_helper > i.material-icons {
-		padding-top: 2px;
-		width: 20px;
-		font-size: 19px;
+		padding-top: 0;
+		width: 16px;
+		font-size: 15px;
 	}
 	.outliner_opener_placeholder {
-		width: 18px;
+		width: 16px;
 		height: 14px;
 		float: left;
 	}
 	.outliner_object {
 		display: flex;
+		align-items: center;
 		width: 100%;
-		padding: 2px;
+		padding: 0 2px;
 		box-sizing: border-box;
 	}
 	div.outliner_object { /* Higher prio to override older themes */
 		padding-left: calc(var(--indentation) * var(--indentation-offset));
 		border-left: 3px solid var(--color-scope);
-		height: 28px;
+		height: 20px;
+	}
+	.outliner_object.outliner_alt {
+		background-color: rgba(0, 0, 0, 0.14);
 	}
 	.outliner_object:active {
 	    background-color: var(--color-ui);
@@ -619,7 +633,7 @@
 		top: -4px;
 		bottom: 4px;
 		width: 4px;
-		margin-left: 10px;
+		margin-left: 8px;
 		border-left: 2px solid var(--color-guidelines);
 		pointer-events: none;
 	}
@@ -645,7 +659,7 @@
 	}
 	.drag_hover[order="0"]::before {
 		width: 5px;
-		height: 28px;
+		height: 20px;
 		margin-left: 0;
 		border-top-right-radius: 4px;
 		border-bottom-right-radius: 4px;
@@ -657,16 +671,17 @@
 		position: absolute;
 		width: auto;
 		min-width: 150px;
-		height: 28px;
+		height: 20px;
 		pointer-events: none;
 		background-color: var(--color-selected);
 		box-shadow: 0 0.4px 3.5px rgba(0, 0, 0, 0.6);
 		display: flex;
-		padding: 2px 15px 2px 8px;
+		align-items: center;
+		padding: 0 12px 0 6px;
 		z-index: 18;
 	}
 	#outliner_drag_helper > i {
-		padding: 4px;
+		padding: 2px;
 	}
 	#outliner_drag_helper > label {
 		padding-right: 5px;
@@ -675,8 +690,11 @@
 	input.cube_name {
 		width: 0;
 		flex: 1 0 0;
-		padding-right: 5px;
-		padding-left: 5px;
+		box-sizing: border-box;
+		height: 20px;
+		line-height: 16px;
+		font-size: 0.92em;
+		padding: 0 4px 4px 4px;
 		pointer-events: none;
 		color: inherit;
 		-webkit-text-fill-color: unset;
@@ -689,7 +707,7 @@
 		color: var(--color-subtle_text);
 	}
 	i.outliner_toggle {
-		font-size: 15px;
+		font-size: 13px;
 	}
 	i.icon-open-state {
 	    opacity: 0.7;
