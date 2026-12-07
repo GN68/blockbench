@@ -56,6 +56,9 @@ if (LaunchSettings.get('hardware_acceleration') == false) {
 	if (process.platform != 'win32') {
 		app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 	}
+} else {
+	app.commandLine.appendSwitch('disable-gpu-vsync');
+	app.commandLine.appendSwitch('disable-frame-rate-limit');
 }
 
 function createWindow(second_instance, options = {}) {
@@ -295,34 +298,8 @@ app.on('ready', () => {
 			console.log('[Blockbench] App launched in development mode')
 	
 		} else {
-	
-			autoUpdater.autoInstallOnAppQuit = true;
+			autoUpdater.autoInstallOnAppQuit = false;
 			autoUpdater.autoDownload = false;
-			if (LaunchSettings.get('update_to_prereleases') === true) {
-				autoUpdater.allowPrerelease = true;
-				//autoUpdater.channel = 'beta';
-			}
-	
-			autoUpdater.on('update-available', (a) => {
-				console.log('update-available', a)
-				ipcMain.on('allow-auto-update', () => {
-					autoUpdater.downloadUpdate()
-				})
-				if (!orig_win.isDestroyed()) orig_win.webContents.send('update-available', a);
-			})
-			autoUpdater.on('update-downloaded', (a) => {
-				console.log('update-downloaded', a)
-				if (!orig_win.isDestroyed()) orig_win.webContents.send('update-downloaded', a)
-			})
-			autoUpdater.on('error', (a) => {
-				console.log('update-error', a)
-				if (!orig_win.isDestroyed()) orig_win.webContents.send('update-error', a)
-			})
-			autoUpdater.on('download-progress', (a) => {
-				console.log('update-progress', a)
-				if (!orig_win.isDestroyed()) orig_win.webContents.send('update-progress', a)
-			})
-			autoUpdater.checkForUpdates().catch(err => {})
 		}
 	})
 })

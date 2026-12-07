@@ -1,7 +1,44 @@
-# Blockbench
+# Blockbench GNfied
+##### pronounced (Ji-en-if-ied)
+
+This is my (GN68) personal Blockbench fork, it contains ALOOT of breaking changes blockbench will probably never add, mainly Quality of Life changes that really annoy me to the core, so ill have them in a fork for myself:
+
+- Graph Editor now supports independent vertical zoom and 2D panning
+  - Hold `Ctrl` + Middle Mouse Button and drag to zoom per-axis on both the Graph Editor and Timeline, use `Alt` + Scroll / `Ctrl` + `Shift` + Scroll for vertical zoom, or press `Home` to re-frame the view
+- `Ctrl` + Scroll now zooms the Timeline / Graph Editor instead of changing webpage zoom
+  - Blocks Chromiums native page zoom so scrolling with `Ctrl` reliably zooms the animation editor around your cursor
+- `Ctrl` + `G` now groups the selected elements instead of adding an empty group
+  - Swapped with `Ctrl` + `Shift` + `G` (which now adds an empty group)
+- Creating a Generic Model skips the Project Properties dialog
+- Rotation gizmo now displays true ZYX gimbal axes when Rotation Space is set to Parent
+  - Each ring tilts according to the parent rotation order so the gizmo accurately reflects which axis will actually rotate
+- Keyframe panel now shows the active object and tracks live value at the current timeline time
+  - Displays interpolated values at the playhead even when no keyframe is selected, and editing any value automatically inserts a keyframe at that time
+- Remapped gizmo tools to `1`–`4` and added Blender-style modal Grab (`G`), Rotate (`R`), Trackball (`R` `R`), and Scale (`S`)
+  - Press `X`, `Y`, or `Z` (or `Shift` + axis for plane lock) to lock axes while respecting the editors grid/rotation snap
+- Replaced the unsaved textures popup with a non-blocking toast notification
+  - Saving no longer interrupts you with modal dialogs for textures without a file path, while still notifying you which textures arent saved
+- Disabled VSync and set the default Max FPS to 120
+  - Added Electron GPU flags (`disable-gpu-vsync`, `disable-frame-rate-limit`) and `high-performance` WebGL preference to reduce input delay
+- Middle Mouse Button is now the default for camera orbit, pan (`Shift+MMB`), and zoom (`Ctrl+MMB`)
+  - This is to avoid overlapping with the select keybind, allowing you to actually move the camera even when your screen is covered by elements
+- Enabled `canvas_unselect` (unselect on background click) by default
+  - Clicking empty background space in the viewport now deselects out of the box without needing to dig through settings
+- Compacted the Outliner list rows, scaled down row icons, and added alternating row shading
+  - Reduced row height from `28px` to `20px` with smaller icons and tighter indentation so large hierarchies with many groups fit cleanly, and darkened every other visible row with a translucent black tint (`rgba(0, 0, 0, 0.14)`) so it adapts to any theme
+- Compacted panel header bars across all panels
+  - Reduced `.panel_tab_bar` height from `40px` to `24px` with scaled tab labels and header controls to reclaim vertical space (especially in the Timeline and stacked side panels)
+- Force-disabled Electron auto-updates
+  - Removed `autoUpdater.checkForUpdates()` and disabled automatic downloads/installs on quit so the fork never nags or overwrites itself with upstream releases
 
 Blockbench is a free and open source model editor for low-poly models with pixel art textures.
 Models can be exported into standardized formats, to be shared, rendered, 3D-printed, or used in game engines. There are also multiple dedicated formats for Minecraft Java and Bedrock Edition with format-specific features. 
+
+> [!NOTE]
+> I will never PR any of these changes to base Blockbench, so if you like a feature and want it in base Blockbench, feel free to steal the idea from here and make a PR onto base Blockbench yourself, no need for my permission
+
+
+# Blockbench
 
 Blockbench features a modern and beginner friendly interface, but also offers lots of customization and advanced features for experienced 3D artists. Plugins can extend the functionality of the program even further.
 
