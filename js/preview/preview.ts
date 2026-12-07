@@ -400,7 +400,8 @@ export class Preview {
 				canvas: this.canvas,
 				antialias: typeof options.antialias == 'boolean' ? options.antialias : Settings.get('antialiasing') as boolean,
 				alpha: true,
-				preserveDrawingBuffer: true
+				preserveDrawingBuffer: true,
+				powerPreference: 'high-performance'
 			});
 		} catch (err) {
 			let error_element = document.querySelector('#loading_error_detail')
@@ -2551,37 +2552,49 @@ export function setupPreviews() {
 
 let last_animation_timestamp = performance.now();
 export function animate() {
-	requestAnimationFrame( animate );
-	if (!settings.background_rendering.value && !document.hasFocus() && !document.querySelector('#preview:hover')) return;
-	if (performance.now() < last_animation_timestamp + 1000 / (settings.fps_limit.value as number) - 1) return;
+	let max_fps = Math.max(10, (settings.fps_limit.value as number) || 120);
+	let interval = 1000 / max_fps;
+	let now = performance.now();
+	let elapsed = now - last_animation_timestamp;
 
-	last_animation_timestamp = performance.now();
+	if (elapsed >= interval - 0.5) {
+		last_animation_timestamp = now - (elapsed % interval);
 
-	TickUpdates.Run();
+		if (settings.background_rendering.value || document.hasFocus() || document.querySelector('#preview:hover')) {
+			TickUpdates.Run();
 
-	if (Animator.open) {
-		if (Timeline.playing) {
-			Timeline.loop();
-		} else if (AnimationController.selected) {
-			AnimationController.selected.updatePreview();
+			if (Animator.open) {
+				if (Timeline.playing) {
+					Timeline.loop();
+				} else if (AnimationController.selected) {
+					AnimationController.selected.updatePreview();
+				}
+			}
+			if (Preview.selected) {
+				WinterskyScene.updateFacingRotation(Preview.selected.camera);
+			}
+			Preview.all.forEach(function(prev) {
+				if (prev.canvas.isConnected) {
+					prev.render()
+				}
+			})
+			framespersecond++;
+			if (Modes.display === true && Canvas.ground_animation === true && !Transformer.hoverAxis && DisplayMode.animate_preview) {
+				DisplayMode.groundAnimation()
+			}
+			if (TextureAnimator.isPlaying) {
+				TextureAnimator.playAnimationFrame();
+			}
+			Blockbench.dispatchEvent('render_frame', {});
 		}
 	}
-	if (Preview.selected) {
-		WinterskyScene.updateFacingRotation(Preview.selected.camera);
+
+	if (max_fps > 65) {
+		let remaining = Math.max(1, Math.floor(interval - (performance.now() - last_animation_timestamp)));
+		setTimeout(animate, remaining);
+	} else {
+		requestAnimationFrame(animate);
 	}
-	Preview.all.forEach(function(prev) {
-		if (prev.canvas.isConnected) {
-			prev.render()
-		}
-	})
-	framespersecond++;
-	if (Modes.display === true && Canvas.ground_animation === true && !Transformer.hoverAxis && DisplayMode.animate_preview) {
-		DisplayMode.groundAnimation()
-	}
-	if (TextureAnimator.isPlaying) {
-		TextureAnimator.playAnimationFrame();
-	}
-	Blockbench.dispatchEvent('render_frame', {});
 }
 
 
@@ -2682,7 +2695,6 @@ BARS.defineActions(function() {
 		icon: 'grid_on',
 		category: 'view',
 		condition: {modes: ['edit']},
-		keybind: new Keybind({key: 'g'}),
 		linked_setting: 'pixel_grid'
 	})
 
