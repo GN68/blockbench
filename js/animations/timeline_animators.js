@@ -50,6 +50,12 @@ export class GeneralAnimator {
 		for (var key in this.animation.animators) {
 			this.animation.animators[key].selected = false;
 		}
+		for (let i = Timeline.animators.length - 1; i >= 0; i--) {
+			let animator = Timeline.animators[i];
+			if (animator !== this && animator.keyframes.length === 0) {
+				Timeline.animators.splice(i, 1);
+			}
+		}
 		this.selected = true;
 		Timeline.selected_animator = this;
 		this.addToTimeline();

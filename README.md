@@ -30,6 +30,8 @@ This is my (GN68) personal Blockbench fork, it contains ALOOT of breaking change
   - Reduced `.panel_tab_bar` height from `40px` to `24px` with scaled tab labels and header controls to reclaim vertical space (especially in the Timeline and stacked side panels)
 - Force-disabled Electron auto-updates
   - Removed `autoUpdater.checkForUpdates()` and disabled automatic downloads/installs on quit so the fork never nags or overwrites itself with upstream releases
+- Auto-remove empty Timeline tracks when switching selection
+  - Selecting an element still reveals its track in the Timeline, but if no keyframes were added to it, switching to another element automatically removes the empty track to keep the Timeline clutter-free
 
 Blockbench is a free and open source model editor for low-poly models with pixel art textures.
 Models can be exported into standardized formats, to be shared, rendered, 3D-printed, or used in game engines. There are also multiple dedicated formats for Minecraft Java and Bedrock Edition with format-specific features. 
