@@ -879,6 +879,8 @@ Interface.definePanels(() => {
 					'bring_up_all_animations',
 					'select_effect_animator',
 					'add_marker',
+					'smooth_bezier_handles',
+					'loop_first_to_last_frame',
 					'+',
 					'jump_to_timeline_start',
 					'play_animation',
@@ -1625,12 +1627,14 @@ Interface.definePanels(() => {
 					if (e1.button > 0) return;
 					convertTouchEvent(e1);
 					let original_values = {};
+					let original_bezier = {};
 					let values_changed;
 					let is_setup = false;
 					let keyframes = this.graph_editor_animator[this.graph_editor_channel].filter(kf => kf.selected);
 					let original_range = this.getSelectedGraphRange();
 					let original_pixel_range = (original_range[1] - original_range[0]) * this.graph_size;
 					let axis = this.graph_editor_axis;
+					let axis_number = getAxisNumber(axis);
 
 					function setup() {
 						Undo.initEdit({keyframes});
@@ -1640,6 +1644,12 @@ Interface.definePanels(() => {
 
 						for (let kf of keyframes) {
 							original_values[kf.uuid] = kf.display_value || kf.get(axis);
+							if (kf.interpolation === 'bezier') {
+								original_bezier[kf.uuid] = {
+									left: kf.bezier_left_value[axis_number],
+									right: kf.bezier_right_value[axis_number],
+								};
+							}
 						}
 					}
 
@@ -1666,10 +1676,15 @@ Interface.definePanels(() => {
 							}
 							let target_value = (original_values[kf.uuid] - origin) * value + origin;
 							kf.offset(axis, -kf.get(axis) + target_value);
+							if (kf.interpolation === 'bezier' && original_bezier[kf.uuid]) {
+								kf.bezier_left_value[axis_number] = Math.roundTo(original_bezier[kf.uuid].left * value, 4);
+								kf.bezier_right_value[axis_number] = Math.roundTo(original_bezier[kf.uuid].right * value, 4);
+							}
 							values_changed = true;
 						}
 						let text = Math.round(value * 100) + '%';
 						Blockbench.setStatusBarText(text);
+						Timeline.vue.updateGraph();
 						Animator.showMotionTrail(null, true)
 						Animator.preview()
 
@@ -2159,7 +2174,7 @@ BARS.defineActions(function() {
 		icon: 'arrow_back',
 		category: 'animation',
 		condition: {modes: ['animate', 'edit', 'paint'], method: () => (Modes.animate || Interface.Panels.textures.inside_vue.maxFrameCount())},
-		keybind: new Keybind({key: 188}),
+		keybind: new Keybind({key: 37}),
 		click: function (e) {
 			if (Modes.animate || Prop.active_panel == 'timeline') {
 				let time = Timeline.snapTime(limitNumber(Timeline.time - Timeline.getStep(), 0, 1e4));
@@ -2175,7 +2190,7 @@ BARS.defineActions(function() {
 		icon: 'arrow_forward',
 		category: 'animation',
 		condition: {modes: ['animate', 'edit', 'paint'], method: () => (Modes.animate || Interface.Panels.textures.inside_vue.maxFrameCount())},
-		keybind: new Keybind({key: 190}),
+		keybind: new Keybind({key: 39}),
 		click: function (e) {
 			if (Modes.animate || Prop.active_panel == 'timeline') {
 				let time = Timeline.snapTime(limitNumber(Timeline.time + Timeline.getStep(), 0, 1e4));
@@ -2185,6 +2200,62 @@ BARS.defineActions(function() {
 			} else {
 				BarItems.animated_texture_frame.change(v => v + 1);
 			}
+		}
+	})
+	new Action('loop_first_to_last_frame', {
+		name: 'Loop First Frame to Last',
+		icon: 'repeat',
+		category: 'animation',
+		condition: {modes: ['animate'], method: () => Boolean(Animation.selected)},
+		click: function () {
+			if (!Animation.selected) return;
+			let target_time = Animation.selected.length || Animation.selected.getMaxLength();
+			if (!target_time || target_time <= 0) {
+				Blockbench.showQuickMessage('Animation length must be greater than 0');
+				return;
+			}
+			let epsilon = Math.min(Timeline.getStep() / 2 || 0.01, 0.01);
+			let entries = [];
+			let existing_last = [];
+
+			for (let key in Animation.selected.animators) {
+				let animator = Animation.selected.animators[key];
+				if (!animator || !animator.channels) continue;
+				for (let channel in animator.channels) {
+					let list = animator[channel];
+					if (!list || !list.length) continue;
+					let first_kf = list.find(kf => Math.abs(kf.time) <= epsilon);
+					if (!first_kf) continue;
+					let last_kf = list.find(kf => kf !== first_kf && Math.abs(kf.time - target_time) <= epsilon);
+					if (last_kf) existing_last.push(last_kf);
+					entries.push({ animator, channel, first_kf, last_kf });
+				}
+			}
+
+			if (!entries.length) {
+				Blockbench.showQuickMessage('No keyframes found on the first frame');
+				return;
+			}
+
+			Undo.initEdit({ keyframes: existing_last });
+			let affected = [];
+			for (let { animator, channel, first_kf, last_kf } of entries) {
+				let copy = first_kf.getUndoCopy();
+				copy.time = target_time;
+				copy.channel = channel;
+				if (last_kf) {
+					last_kf.extend(copy);
+					affected.push(last_kf);
+				} else {
+					let created = animator.addKeyframe(copy);
+					if (created) affected.push(created);
+				}
+			}
+			Undo.finishEdit('Loop first frame to last', { keyframes: affected });
+			Animator.preview();
+			Timeline.vue.updateGraph();
+			updateKeyframeSelection();
+			Blockbench.showQuickMessage(`Duplicated ${affected.length} keyframe${affected.length === 1 ? '' : 's'} to ${trimFloatNumber(target_time, 2)}s`);
 		}
 	})
 	new Action('set_timeline_range_start', {

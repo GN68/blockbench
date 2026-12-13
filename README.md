@@ -32,6 +32,14 @@ This is my (GN68) personal Blockbench fork, it contains ALOOT of breaking change
   - Removed `autoUpdater.checkForUpdates()` and disabled automatic downloads/installs on quit so the fork never nags or overwrites itself with upstream releases
 - Auto-remove empty Timeline tracks when switching selection
   - Selecting an element still reveals its track in the Timeline, but if no keyframes were added to it, switching to another element automatically removes the empty track to keep the Timeline clutter-free
+- Graph Editor Amplify sliders now scale Bezier curve handles too
+  - Scaling selected Bezier keyframes vertically with the amplify bar proportionally adjusts their left/right Bezier handle offsets along the active axis instead of leaving them static
+- Auto-smooth Bezier handles on switch + **Smooth Bezier Handles** timeline tool
+  - Switching keyframes to Bezier automatically calculates smooth, overshoot-free tangents from neighboring keyframes, and a new Timeline toolbar button lets you re-smooth all selected Bezier keyframes anytime
+- Left / Right arrow keys now step the Timeline playhead instead of nudging selected keyframes
+  - Rebound `timeline_frame_back` / `timeline_frame_forth` to `Left` / `Right` arrows (and moved keyframe nudging to `Alt` + `Left` / `Right`)
+- Added **Loop First Frame to Last** tool to the Timeline toolbar
+  - Duplicates all frame-0 keyframes across the active animation to the animation's end time in one click for seamless looping
 
 Blockbench is a free and open source model editor for low-poly models with pixel art textures.
 Models can be exported into standardized formats, to be shared, rendered, 3D-printed, or used in game engines. There are also multiple dedicated formats for Minecraft Java and Bedrock Edition with format-specific features. 

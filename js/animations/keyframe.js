@@ -879,7 +879,7 @@ BARS.defineActions(function() {
 		icon: 'arrow_back',
 		category: 'transform',
 		condition: {modes: ['animate'], method: () => (!open_menu && Timeline.selected.length)},
-		keybind: new Keybind({key: 37}),
+		keybind: new Keybind({key: 37, alt: true}),
 		click: function (e) {
 			Undo.initEdit({keyframes: Timeline.selected})
 			Timeline.selected.forEach((kf) => {
@@ -894,7 +894,7 @@ BARS.defineActions(function() {
 		icon: 'arrow_forward',
 		category: 'transform',
 		condition: {modes: ['animate'], method: () => (!open_menu && Timeline.selected.length)},
-		keybind: new Keybind({key: 39}),
+		keybind: new Keybind({key: 39, alt: true}),
 		click: function (e) {
 			Undo.initEdit({keyframes: Timeline.selected})
 			Timeline.selected.forEach((kf) => {
@@ -1071,6 +1071,41 @@ BARS.defineActions(function() {
 			updateKeyframeSelection();
 		}
 	})
+	function smoothBezierHandles(keyframes) {
+		for (let kf of keyframes) {
+			if (!kf.transform || kf.interpolation !== 'bezier' || !kf.animator) continue;
+			let list = kf.animator[kf.channel];
+			if (!list || !list.length) continue;
+			let sorted = list.slice().sort((a, b) => a.time - b.time);
+			let idx = sorted.indexOf(kf);
+			let prev = idx > 0 ? sorted[idx - 1] : null;
+			let next = idx >= 0 && idx < sorted.length - 1 ? sorted[idx + 1] : null;
+
+			let dt_left = prev ? Math.max(kf.time - prev.time, 1e-4) : (next ? Math.max(next.time - kf.time, 1e-4) : 0.3);
+			let dt_right = next ? Math.max(next.time - kf.time, 1e-4) : (prev ? Math.max(kf.time - prev.time, 1e-4) : 0.3);
+			let ht_left = -dt_left / 3;
+			let ht_right = dt_right / 3;
+
+			for (let a = 0; a < 3; a++) {
+				let axis = getAxisLetter(a);
+				let slope = 0;
+				if (prev && next) {
+					let v_prev = prev.calc(axis, 1);
+					let v = kf.calc(axis, 0);
+					let v_next = next.calc(axis, 0);
+					let s_left = (v - v_prev) / dt_left;
+					let s_right = (v_next - v) / dt_right;
+					if (s_left * s_right > 0) {
+						slope = (2 * s_left * s_right) / (s_left + s_right);
+					}
+				}
+				kf.bezier_left_time[a] = Math.roundTo(ht_left, 4);
+				kf.bezier_right_time[a] = Math.roundTo(ht_right, 4);
+				kf.bezier_left_value[a] = Math.roundTo(slope * ht_left, 4);
+				kf.bezier_right_value[a] = Math.roundTo(slope * ht_right, 4);
+			}
+		}
+	}
 	new BarSelect('keyframe_interpolation', {
 		category: 'animation',
 		condition: () => Animator.open && Timeline.selected.length && Timeline.selected.find(kf => kf.transform),
@@ -1082,6 +1117,7 @@ BARS.defineActions(function() {
 		},
 		onChange: function(sel, event) {
 			Undo.initEdit({keyframes: Timeline.selected})
+			let bezier_targets = [];
 			Timeline.selected.forEach((kf) => {
 				if (kf.transform) {
 					kf.interpolation = sel.value;
@@ -1090,10 +1126,33 @@ BARS.defineActions(function() {
 						Keyframe.properties.bezier_left_value.reset(kf);
 						Keyframe.properties.bezier_right_time.reset(kf);
 						Keyframe.properties.bezier_right_value.reset(kf);
+					} else {
+						bezier_targets.push(kf);
 					}
 				}
 			})
+			if (bezier_targets.length) {
+				smoothBezierHandles(bezier_targets);
+			}
 			Undo.finishEdit('Change keyframes interpolation')
+			Timeline.vue.updateGraph();
+			Animator.preview();
+			updateKeyframeSelection();
+		}
+	})
+	new Action('smooth_bezier_handles', {
+		name: 'Smooth Bezier Handles',
+		icon: 'auto_fix_high',
+		category: 'animation',
+		condition: () => Animator.open && Timeline.selected.some(kf => kf.transform && kf.interpolation === 'bezier'),
+		click: function () {
+			let targets = Timeline.selected.filter(kf => kf.transform && kf.interpolation === 'bezier');
+			if (!targets.length) return;
+			Undo.initEdit({keyframes: targets});
+			smoothBezierHandles(targets);
+			Undo.finishEdit('Smooth bezier handles');
+			Timeline.vue.updateGraph();
+			Animator.preview();
 			updateKeyframeSelection();
 		}
 	})
