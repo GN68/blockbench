@@ -1144,10 +1144,13 @@ BARS.defineActions(function() {
 		name: 'Smooth Bezier Handles',
 		icon: 'auto_fix_high',
 		category: 'animation',
-		condition: () => Animator.open && Timeline.selected.some(kf => kf.transform && kf.interpolation === 'bezier'),
+		condition: {modes: ['animate']},
 		click: function () {
 			let targets = Timeline.selected.filter(kf => kf.transform && kf.interpolation === 'bezier');
-			if (!targets.length) return;
+			if (!targets.length) {
+				Blockbench.showQuickMessage('No Bezier keyframes selected');
+				return;
+			}
 			Undo.initEdit({keyframes: targets});
 			smoothBezierHandles(targets);
 			Undo.finishEdit('Smooth bezier handles');
