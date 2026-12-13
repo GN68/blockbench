@@ -1072,37 +1072,123 @@ BARS.defineActions(function() {
 		}
 	})
 	function smoothBezierHandles(keyframes) {
+		const BLENDER_HANDLE_DIV = 2.5614;
 		for (let kf of keyframes) {
 			if (!kf.transform || kf.interpolation !== 'bezier' || !kf.animator) continue;
 			let list = kf.animator[kf.channel];
 			if (!list || !list.length) continue;
 			let sorted = list.slice().sort((a, b) => a.time - b.time);
 			let idx = sorted.indexOf(kf);
-			let prev = idx > 0 ? sorted[idx - 1] : null;
-			let next = idx >= 0 && idx < sorted.length - 1 ? sorted[idx + 1] : null;
+			if (idx === -1) continue;
+
+			let animation = kf.animator.animation || Animation.selected;
+			let is_looping = animation && animation.loop === 'loop';
+			let loop_len = is_looping ? (animation.length || animation.getMaxLength()) : 0;
+			let epsilon = Math.min(Timeline.getStep() / 2 || 0.01, 0.01);
+
+			let prev = idx > 0 ? { kf: sorted[idx - 1], time: sorted[idx - 1].time } : null;
+			let next = idx < sorted.length - 1 ? { kf: sorted[idx + 1], time: sorted[idx + 1].time } : null;
+
+			if (is_looping && loop_len > 0 && sorted.length >= 2) {
+				if (!prev) {
+					let last = sorted[sorted.length - 1];
+					if (Math.abs((kf.time + loop_len) - last.time) <= epsilon) {
+						if (sorted.length >= 3) {
+							let wrap_prev = sorted[sorted.length - 2];
+							prev = { kf: wrap_prev, time: wrap_prev.time - loop_len };
+						}
+					} else {
+						prev = { kf: last, time: last.time - loop_len };
+					}
+				}
+				if (!next) {
+					let first = sorted[0];
+					if (Math.abs((first.time + loop_len) - kf.time) <= epsilon) {
+						if (sorted.length >= 3) {
+							let wrap_next = sorted[1];
+							next = { kf: wrap_next, time: wrap_next.time + loop_len };
+						}
+					} else {
+						next = { kf: first, time: first.time + loop_len };
+					}
+				}
+			}
 
 			let dt_left = prev ? Math.max(kf.time - prev.time, 1e-4) : (next ? Math.max(next.time - kf.time, 1e-4) : 0.3);
 			let dt_right = next ? Math.max(next.time - kf.time, 1e-4) : (prev ? Math.max(kf.time - prev.time, 1e-4) : 0.3);
-			let ht_left = -dt_left / 3;
-			let ht_right = dt_right / 3;
+			let max_hx_left = dt_left / BLENDER_HANDLE_DIV;
+			let max_hx_right = dt_right / BLENDER_HANDLE_DIV;
 
 			for (let a = 0; a < 3; a++) {
 				let axis = getAxisLetter(a);
-				let slope = 0;
+				let hx_left = -max_hx_left;
+				let hx_right = max_hx_right;
+				let hy_left = 0;
+				let hy_right = 0;
+
 				if (prev && next) {
-					let v_prev = prev.calc(axis, 1);
-					let v = kf.calc(axis, 0);
-					let v_next = next.calc(axis, 0);
-					let s_left = (v - v_prev) / dt_left;
-					let s_right = (v_next - v) / dt_right;
-					if (s_left * s_right > 0) {
-						slope = (2 * s_left * s_right) / (s_left + s_right);
+					let y1 = prev.kf.calc(axis, 1);
+					let y2 = kf.calc(axis, 0);
+					let y3 = next.kf.calc(axis, 0);
+
+					let is_extremum = (y2 >= y1 && y2 >= y3) || (y2 <= y1 && y2 <= y3);
+					if (!is_extremum) {
+						let dx_a = dt_left;
+						let dy_a = y2 - y1;
+						let dx_b = dt_right;
+						let dy_b = y3 - y2;
+
+						let len_a = Math.hypot(dx_a, dy_a) || 1;
+						let len_b = Math.hypot(dx_b, dy_b) || 1;
+
+						let tx = dx_a / len_a + dx_b / len_b;
+						let ty = dy_a / len_a + dy_b / len_b;
+						let tlen = Math.hypot(tx, ty) || 1;
+						tx /= tlen;
+						ty /= tlen;
+
+						let hlen_a = len_a / BLENDER_HANDLE_DIV;
+						let hlen_b = len_b / BLENDER_HANDLE_DIV;
+
+						hx_left = -tx * hlen_a;
+						hy_left = -ty * hlen_a;
+						hx_right = tx * hlen_b;
+						hy_right = ty * hlen_b;
+
+						// Clamp handle X to avoid crossing neighboring handles in time while preserving slope
+						if (Math.abs(hx_left) > max_hx_left) {
+							let s = max_hx_left / Math.abs(hx_left);
+							hx_left *= s;
+							hy_left *= s;
+						}
+						if (Math.abs(hx_right) > max_hx_right) {
+							let s = max_hx_right / Math.abs(hx_right);
+							hx_right *= s;
+							hy_right *= s;
+						}
+
+						// Blender HD_AUTO_ANIM Y-clamping: prevent overshoot past neighboring keyframe values
+						// while keeping left & right tangents collinear
+						let limit_left = Math.abs(dy_a);
+						let limit_right = Math.abs(dy_b);
+						let slope_scale = 1;
+						if (Math.abs(hy_left) > limit_left && Math.abs(hy_left) > 1e-6) {
+							slope_scale = Math.min(slope_scale, limit_left / Math.abs(hy_left));
+						}
+						if (Math.abs(hy_right) > limit_right && Math.abs(hy_right) > 1e-6) {
+							slope_scale = Math.min(slope_scale, limit_right / Math.abs(hy_right));
+						}
+						if (slope_scale < 1) {
+							hy_left *= slope_scale;
+							hy_right *= slope_scale;
+						}
 					}
 				}
-				kf.bezier_left_time[a] = Math.roundTo(ht_left, 4);
-				kf.bezier_right_time[a] = Math.roundTo(ht_right, 4);
-				kf.bezier_left_value[a] = Math.roundTo(slope * ht_left, 4);
-				kf.bezier_right_value[a] = Math.roundTo(slope * ht_right, 4);
+
+				kf.bezier_left_time[a] = Math.roundTo(hx_left, 4);
+				kf.bezier_right_time[a] = Math.roundTo(hx_right, 4);
+				kf.bezier_left_value[a] = Math.roundTo(hy_left, 4);
+				kf.bezier_right_value[a] = Math.roundTo(hy_right, 4);
 			}
 		}
 	}

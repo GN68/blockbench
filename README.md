@@ -35,7 +35,7 @@ This is my (GN68) personal Blockbench fork, it contains ALOOT of breaking change
 - Graph Editor Amplify sliders now scale Bezier curve handles too
   - Scaling selected Bezier keyframes vertically with the amplify bar proportionally adjusts their left/right Bezier handle offsets along the active axis instead of leaving them static
 - Auto-smooth Bezier handles on switch + **Smooth Bezier Handles** timeline tool
-  - Switching keyframes to Bezier automatically calculates smooth, overshoot-free tangents from neighboring keyframes, and a new Timeline toolbar button lets you re-smooth all selected Bezier keyframes anytime
+  - Uses Blender's Auto-Clamped (`HD_AUTO_ANIM`) F-Curve handle math (2D bisector tangents, `2.5614` handle ratio, overshoot clamping, and loop-seam wrapping for looping animations) whenever switching keyframes to Bezier or clicking the Timeline toolbar button
 - Left / Right arrow keys now step the Timeline playhead instead of nudging selected keyframes
   - Rebound `timeline_frame_back` / `timeline_frame_forth` to `Left` / `Right` arrows (and moved keyframe nudging to `Alt` + `Left` / `Right`)
 - Added **Loop First Frame to Last** tool to the Timeline toolbar
