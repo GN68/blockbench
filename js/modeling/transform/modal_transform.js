@@ -334,7 +334,8 @@ export const ModalTransform = {
 		this.updateStatus(0);
 
 		window.addEventListener('mousemove', this._onMouseMove, true);
-		window.addEventListener('mousedown', this._onMouseDown, true);
+		window.addEventListener('pointerdown', this._onPointerDown, true);
+		window.addEventListener('mousedown', this._onPointerDown, true);
 		window.addEventListener('keydown', this._onKeyDown, true);
 		window.addEventListener('contextmenu', this._onContextMenu, true);
 	},
@@ -637,7 +638,8 @@ export const ModalTransform = {
 
 	cleanup() {
 		window.removeEventListener('mousemove', this._onMouseMove, true);
-		window.removeEventListener('mousedown', this._onMouseDown, true);
+		window.removeEventListener('pointerdown', this._onPointerDown, true);
+		window.removeEventListener('mousedown', this._onPointerDown, true);
 		window.removeEventListener('keydown', this._onKeyDown, true);
 		window.removeEventListener('contextmenu', this._onContextMenu, true);
 		this.clearGuideLines();
@@ -646,16 +648,43 @@ export const ModalTransform = {
 		Blockbench.setStatusBarText();
 	},
 
+	_swallowTrailingClick() {
+		const swallow = (ev) => {
+			ev.preventDefault();
+			ev.stopPropagation();
+			ev.stopImmediatePropagation();
+		};
+		const events = ['mousedown', 'pointerup', 'mouseup', 'click', 'contextmenu'];
+		for (let type of events) {
+			window.addEventListener(type, swallow, true);
+		}
+		const release = () => {
+			setTimeout(() => {
+				for (let type of events) {
+					window.removeEventListener(type, swallow, true);
+				}
+			}, 30);
+			window.removeEventListener('mouseup', release, true);
+			window.removeEventListener('pointerup', release, true);
+		};
+		window.addEventListener('mouseup', release, true);
+		window.addEventListener('pointerup', release, true);
+		setTimeout(release, 600);
+	},
+
 	_onMouseMove(e) {
 		if (!ModalTransform.active) return;
 		ModalTransform.active.last_mouse = { x: e.clientX, y: e.clientY };
 		ModalTransform.applyFromEvent(e);
 	},
 
-	_onMouseDown(e) {
+	_onPointerDown(e) {
 		if (!ModalTransform.active) return;
+		if (e.button !== 0 && e.button !== 2) return;
 		e.preventDefault();
 		e.stopPropagation();
+		e.stopImmediatePropagation();
+		ModalTransform._swallowTrailingClick();
 		if (e.button === 0) {
 			ModalTransform.confirm();
 		} else if (e.button === 2) {
