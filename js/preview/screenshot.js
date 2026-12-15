@@ -128,21 +128,21 @@ export const Screencam = {
 		form: {
 			format: {label: 'dialog.create_gif.format', type: 'select', options: Object.fromEntries(Object.entries(ScreencamGIFFormats).map(e => [e[0], e[1].name]))},
 			'_1': '_',
-			length_mode: {label: 'dialog.create_gif.length_mode', type: 'select', default: 'seconds', options: {
+			length_mode: {label: 'dialog.create_gif.length_mode', type: 'select', default: 'animation', value: 'animation', options: {
 				seconds: 'dialog.create_gif.length_mode.seconds',
 				frames: 'dialog.create_gif.length_mode.frames',
 				animation: 'dialog.create_gif.length_mode.animation',
 				turntable: 'dialog.create_gif.length_mode.turntable',
 			}},
 			length: 	{label: 'dialog.create_gif.length', type: 'number', value: 5, min: 0.1, step: 0.25, condition: (form) => ['seconds', 'frames'].includes(form.length_mode)},
-			fps: 		{label: 'dialog.create_gif.fps', type: 'number', value: 20, min: 0.5, max: 120},
+			fps: 		{label: 'dialog.create_gif.fps', type: 'number', value: 50, min: 0.5, max: 120},
 			resolution: {type: 'vector', label: 'dialog.advanced_screenshot.resolution', dimensions: 2, linked_ratio: false, value: [500, 500], toggle_enabled: true, toggle_default: false},
 			zoom: 		{type: 'number', label: 'dialog.advanced_screenshot.zoom', value: 42, toggle_enabled: true, toggle_default: false},
 			'_2': '_',
 			pixelate:	{label: 'dialog.create_gif.pixelate', type: 'range', value: 1, min: 1, max: 8, step: 1},
 			color:  	{label: 'dialog.create_gif.color', type: 'color', value: '#000000', toggle_enabled: true, toggle_default: false},
 			background_image:  	{label: 'dialog.create_gif.bg_image', type: 'file', extensions: ['png'], readtype: 'image', filetype: 'PNG'},
-			play: 		{label: 'dialog.create_gif.play', type: 'checkbox', condition: () => Animator.open},
+			play: 		{label: 'dialog.create_gif.play', type: 'checkbox', value: true, condition: () => Animator.open},
 			show_gizmos:{label: 'dialog.create_gif.show_gizmos', type: 'checkbox', value: false},
 			turnspeed:	{label: 'dialog.create_gif.turn', type: 'number', value: 0, min: -90, max: 90, description: 'dialog.create_gif.turn.desc'},
 			turnspeed_o:{type: 'buttons', condition: (form) => (Animation.selected && form.play), buttons: ['dialog.create_gif.turn.sync_to_anim_length'], click: (index) => {
