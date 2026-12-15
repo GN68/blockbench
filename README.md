@@ -40,6 +40,14 @@ This is my (GN68) personal Blockbench fork, it contains ALOOT of breaking change
   - Rebound `timeline_frame_back` / `timeline_frame_forth` to `Left` / `Right` arrows (and moved keyframe nudging to `Alt` + `Left` / `Right`)
 - Added **Loop First Frame to Last** tool to the Timeline toolbar
   - Duplicates all frame-0 keyframes across the active animation to the animation's end time in one click for seamless looping
+- Prevented confirming modal `G` / `R` / `S` transforms with a click from reselecting in the viewport
+  - Captures `pointerdown` and swallows the trailing pointer/mouse/click events when confirming or cancelling a modal transform so your selection never changes or clears
+- Locked elements can still be selected from the Outliner or via parent selection
+  - Locking now only blocks direct clicking and box-selecting in the 3D Viewport instead of forcibly deselecting locked elements/groups everywhere
+- Updated Record GIF dialog defaults for animation workflows
+  - Default length mode is now **Animation Length**, default FPS is **50**, and **Play Animation** is enabled by default
+- Moved the 3D Viewport Orbit Gizmo to the top-right corner
+  - Positioned right below the preview options toolbar (matching Blender's viewport gizmo layout) instead of the bottom-right corner
 
 Blockbench is a free and open source model editor for low-poly models with pixel art textures.
 Models can be exported into standardized formats, to be shared, rendered, 3D-printed, or used in game engines. There are also multiple dedicated formats for Minecraft Java and Bedrock Edition with format-specific features. 
