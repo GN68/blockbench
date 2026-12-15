@@ -245,7 +245,6 @@ export class BoneAnimator extends GeneralAnimator {
 			unselectAllElements();
 			return this;
 		}
-		if (this.group.locked) return;
 
 		for (var key in this.animation.animators) {
 			this.animation.animators[key].selected = false;
@@ -713,7 +712,6 @@ class ArmatureBoneAnimator extends BoneAnimator {
 			unselectAllElements();
 			return this;
 		}
-		if (this.getElement().locked) return;
 
 		if (element_is_selected !== true && this.element) {
 			this.element.select();
@@ -823,7 +821,6 @@ export class NullObjectAnimator extends BoneAnimator {
 			unselectAllElements();
 			return this;
 		}
-		if (this.getElement().locked) return;
 
 		if (element_is_selected !== true && this.element) {
 			this.element.select();

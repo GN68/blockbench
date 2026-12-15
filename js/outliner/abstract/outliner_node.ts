@@ -159,9 +159,8 @@ export abstract class OutlinerNode {
 		return list;
 	}
 	showContextMenu(event) {
-		if (this.locked) return this;
 		if (!this.selected) {
-			this.clickSelect(event)
+			this.clickSelect(event, true)
 		}
 		this.menu.open(event, this)
 		return this;

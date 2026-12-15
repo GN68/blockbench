@@ -60,9 +60,8 @@ export abstract class OutlinerElement extends OutlinerNode {
 		return this;
 	}
 	showContextMenu(event: MouseEvent) {
-		if (this.locked) return this;
 		if (!this.selected) {
-			this.clickSelect(event)
+			this.clickSelect(event, true)
 		}
 		this.menu.open(event, this)
 		return this;

@@ -1804,7 +1804,7 @@ export class Preview {
 			if (extend_selection && this.selection.old_selected.includes(element) && select_in_object_mode) {
 				isSelected = true
 
-			} else if (element.visibility != false && element.preview_controller?.viewportRectangleOverlap) {
+			} else if (element.visibility != false && !element.locked && element.preview_controller?.viewportRectangleOverlap) {
 				if (BarItems.selection_mode.value != 'object' && Format.meshes && this.selection.old_selected.some(el => el instanceof Mesh)) {
 					// Mesh component selection
 					if (element instanceof Mesh == false || !this.selection.old_selected.includes(element)) {

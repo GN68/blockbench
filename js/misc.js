@@ -108,9 +108,9 @@ export function updateSelection(options = {}) {
 	if (!Project) return;
 	Project.elements.forEach(obj => {
 		let included = Project.selected_elements.includes(obj);
-		if (included && !obj.selected && !obj.locked) {
+		if (included && !obj.selected) {
 			obj.markAsSelected()
-		} else if ((!included || obj.locked) && obj.selected) {
+		} else if (!included && obj.selected) {
 			obj.unselect()
 			if (UVEditor.selected_element_faces[obj.uuid]) {
 				delete UVEditor.selected_element_faces[obj.uuid];
@@ -151,9 +151,6 @@ export function updateSelection(options = {}) {
 	})
 	if (Modes.pose && !Group.first_selected && Outliner.selected[0] && Outliner.selected[0].parent instanceof Group) {
 		Outliner.selected[0].parent.select();
-	}
-	for (let group of Group.multi_selected) {
-		if (group.locked) group.unselect()
 	}
 	UVEditor.vue._computedWatchers.mappable_elements.run();
 
